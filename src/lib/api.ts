@@ -2,7 +2,16 @@ import { Product } from "@/types/product.types";
 import { Review } from "@/types/review.types";
 import { newArrivalsData, relatedProductData, topSellingData, reviewsData } from "@/data/homepageData";
 
-const API_BASE_URL = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+const getApiBaseUrl = (): string => {
+  let url = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
+  url = url.trim().replace(/\/+$/, "");
+  if (!url.endsWith("/api/v1")) {
+    url = `${url}/api/v1`;
+  }
+  return url;
+};
+
+const API_BASE_URL = getApiBaseUrl();
 
 export interface GetProductsParams {
   category_slug?: string;

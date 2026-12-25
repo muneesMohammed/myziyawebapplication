@@ -34,16 +34,54 @@ export interface CategoryItem {
   published?: boolean;
 }
 
+export function normalizeImageUrl(url?: string): string {
+  if (!url || typeof url !== "string") return "/images/pic1.png";
+  const trimmed = url.trim();
+  const drivePatterns = [
+    /drive\.google\.com\/file\/d\/([a-zA-Z0-9_-]+)/,
+    /drive\.google\.com\/open\?id=([a-zA-Z0-9_-]+)/,
+    /drive\.google\.com\/uc\?(?:export=view&)?id=([a-zA-Z0-9_-]+)/,
+    /drive\.google\.com\/thumbnail\?id=([a-zA-Z0-9_-]+)/,
+    /lh3\.googleusercontent\.com\/d\/([a-zA-Z0-9_-]+)/,
+  ];
+
+  for (const pattern of drivePatterns) {
+    const match = trimmed.match(pattern);
+    if (match && match[1]) {
+      return `https://lh3.googleusercontent.com/d/${match[1]}`;
+    }
+  }
+
+  if (trimmed.startsWith("/uploads/")) {
+    return `${BACKEND_ROOT_URL}${trimmed}`;
+  }
+
+  try {
+    const parsed = new URL(trimmed);
+    if (parsed.pathname.startsWith("/uploads/")) {
+      return `${BACKEND_ROOT_URL}${parsed.pathname}${parsed.search}`;
+    }
+  } catch {
+    // Ignore invalid URLs; keep original value.
+  }
+
+  return trimmed;
+}
+
 /**
  * Normalizes backend product object to ensure complete compatibility with frontend Product interface.
  */
 export function normalizeProduct(data: any): Product {
+  const primaryImg = normalizeImageUrl(data.srcUrl || data.image_url);
+  const rawGallery = Array.isArray(data.gallery) && data.gallery.length > 0 ? data.gallery : [primaryImg];
+  const gallery = rawGallery.map((g: string) => normalizeImageUrl(g));
+
   return {
     id: data.id ?? data.sku ?? Math.random(),
     title: data.title || data.name || "Untitled Perfume",
     category: data.category || (data.category_name ?? "Perfumes"),
-    srcUrl: data.srcUrl || data.image_url || "/images/pic1.png",
-    gallery: Array.isArray(data.gallery) && data.gallery.length > 0 ? data.gallery : [data.srcUrl || data.image_url || "/images/pic1.png"],
+    srcUrl: primaryImg,
+    gallery: gallery,
     price: Number(data.price ?? data.selling_price ?? 0),
     discount: {
       amount: Number(data.discount?.amount ?? data.discount_amount ?? 0),
@@ -84,7 +122,7 @@ export async function getProducts(params: GetProductsParams = {}): Promise<Produ
     if (params.sort_by) queryParams.append("sort_by", params.sort_by);
     if (params.skip !== undefined) queryParams.append("skip", params.skip.toString());
     if (params.limit !== undefined) queryParams.append("limit", params.limit.toString());
-    if (params.published_only) queryParams.append("published_only", "true");
+    queryParams.append("published_only", "true");
 
     const url = `${API_BASE_URL}/products${queryParams.toString() ? `?${queryParams.toString()}` : ""}`;
     const res = await fetch(url, { cache: "no-store" });
@@ -116,6 +154,7 @@ export async function getProductByIdOrSlug(idOrSlug: string): Promise<Product | 
     }
 
     const data = await res.json();
+    if (data.published === false) return null;
     return normalizeProduct(data);
   } catch (error) {
     console.warn(`[FastAPI] getProductByIdOrSlug(${idOrSlug}) failed:`, error);

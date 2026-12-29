@@ -1,6 +1,5 @@
 import { Product } from "@/types/product.types";
 import { Review } from "@/types/review.types";
-import { newArrivalsData, relatedProductData, topSellingData, reviewsData } from "@/data/homepageData";
 
 const getApiBaseUrl = (): string => {
   let url = process.env.NEXT_PUBLIC_API_URL || "http://localhost:8000/api/v1";
@@ -12,6 +11,7 @@ const getApiBaseUrl = (): string => {
 };
 
 const API_BASE_URL = getApiBaseUrl();
+const BACKEND_ROOT_URL = API_BASE_URL.replace(/\/api\/v1$/, "");
 
 export interface GetProductsParams {
   category_slug?: string;
@@ -128,17 +128,17 @@ export async function getProducts(params: GetProductsParams = {}): Promise<Produ
     const res = await fetch(url, { cache: "no-store" });
 
     if (!res.ok) {
-      console.warn(`[FastAPI] getProducts returned status ${res.status}, using static fallback.`);
-      return getStaticProducts();
+      console.warn(`[FastAPI] getProducts returned status ${res.status}.`);
+      return [];
     }
 
     const data = await res.json();
-    if (!Array.isArray(data)) return getStaticProducts();
+    if (!Array.isArray(data)) return [];
 
     return data.map(normalizeProduct);
   } catch (error) {
-    console.warn("[FastAPI] getProducts failed, using static fallback:", error);
-    return getStaticProducts();
+    console.warn("[FastAPI] getProducts failed:", error);
+    return [];
   }
 }
 
@@ -149,8 +149,8 @@ export async function getProductByIdOrSlug(idOrSlug: string): Promise<Product | 
   try {
     const res = await fetch(`${API_BASE_URL}/products/${encodeURIComponent(idOrSlug)}`, { cache: "no-store" });
     if (!res.ok) {
-      console.warn(`[FastAPI] getProductByIdOrSlug(${idOrSlug}) returned ${res.status}, searching static data.`);
-      return getStaticProductByIdOrSlug(idOrSlug);
+      console.warn(`[FastAPI] getProductByIdOrSlug(${idOrSlug}) returned ${res.status}.`);
+      return null;
     }
 
     const data = await res.json();
@@ -158,7 +158,7 @@ export async function getProductByIdOrSlug(idOrSlug: string): Promise<Product | 
     return normalizeProduct(data);
   } catch (error) {
     console.warn(`[FastAPI] getProductByIdOrSlug(${idOrSlug}) failed:`, error);
-    return getStaticProductByIdOrSlug(idOrSlug);
+    return null;
   }
 }
 
@@ -186,14 +186,14 @@ export async function getReviews(productId?: string): Promise<Review[]> {
       : `${API_BASE_URL}/reviews`;
 
     const res = await fetch(url, { cache: "no-store" });
-    if (!res.ok) return reviewsData;
+    if (!res.ok) return [];
 
     const data = await res.json();
-    if (!Array.isArray(data) || data.length === 0) return reviewsData;
+    if (!Array.isArray(data)) return [];
     return data.map(normalizeReview);
   } catch (error) {
-    console.warn("[FastAPI] getReviews failed, using fallback:", error);
-    return reviewsData;
+    console.warn("[FastAPI] getReviews failed:", error);
+    return [];
   }
 }
 
@@ -391,17 +391,4 @@ export async function validateCoupon(code: string): Promise<any> {
   return await res.json();
 }
 
-/* Fallback helper functions */
-function getStaticProducts(): Product[] {
-  return [...newArrivalsData, ...topSellingData, ...relatedProductData];
-}
-
-function getStaticProductByIdOrSlug(idOrSlug: string): Product | null {
-  const all = getStaticProducts();
-  return (
-    all.find((p) => String(p.id) === idOrSlug || p.title.toLowerCase().replace(/\s+/g, "-") === idOrSlug) ||
-    all[0] ||
-    null
-  );
-}
 
